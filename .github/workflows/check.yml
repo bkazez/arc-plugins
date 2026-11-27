@@ -1,0 +1,58 @@
+name: Check
+on:
+  pull_request:
+    branches: [main]
+permissions: { contents: read }
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: python3 tools/validate.py "origin/${{ github.base_ref }}"
+      - run: python3 -m unittest discover -s tools -t tools
+
+  review:
+    # Advice for the person who merges; never approves.
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Review not run without a key
+        if: env.ANTHROPIC_API_KEY == '' && env.CLAUDE_CODE_OAUTH_TOKEN == ''
+        run: |
+          gh pr comment "$PR" --body "Review not run: this repository has no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret." || true
+          echo "review not run: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret"
+          exit 1
+      - name: Review
+        if: env.ANTHROPIC_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          { cat tools/review-prompt.md; echo; echo SUBMISSION; git diff "origin/${{ github.base_ref }}...HEAD" -- plugins; } > /tmp/prompt
+          claude -p --tools "" --max-turns 1 < /tmp/prompt > /tmp/review
+          { echo "Automated review (advisory; the merge is the decision):"; echo; cat /tmp/review; } > /tmp/comment
+          gh pr comment "$PR" --body-file /tmp/comment
+
+  arc-tests:
+    name: arc tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: arc plugin check
+        env: { ARC_LINUX_URL: "${{ vars.ARC_LINUX_URL }}" }
+        run: |
+          if [ -z "$ARC_LINUX_URL" ]; then
+            echo "skipped: arc has no Linux release download yet; set the repository variable ARC_LINUX_URL when it does"
+            exit 0
+          fi
+          curl -fsSL "$ARC_LINUX_URL" -o /tmp/arc && chmod +x /tmp/arc
+          for dir in $(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- plugins | cut -d/ -f1-3 | sort -u); do
+            /tmp/arc plugin check "$dir"
+          done
