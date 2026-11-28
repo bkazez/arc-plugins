@@ -7,6 +7,8 @@ import unittest
 import bundle
 import validate
 
+TESTS = b'[{"measure": "gain_db", "expect": -6.0, "within": 0.01}]'
+
 
 class Validate(unittest.TestCase):
     def test_hash_vector_shared_with_arc_and_the_library(self):
@@ -16,9 +18,9 @@ class Validate(unittest.TestCase):
     def write(self, root, jsfx=b"desc:x\n", version="1.0.0"):
         d = pathlib.Path(root, "plugins", "air-lift", version)
         d.mkdir(parents=True)
-        files = {"air-lift.jsfx": jsfx, "tests.json": b"[]"}
+        files = {"air-lift.jsfx": jsfx, "tests.json": TESTS}
         manifest = {"id": "air-lift", "version": "1.0.0", "kind": "jsfx", "summary": "Adds air", "jobs": ["air"],
-                    "licence": "MIT+arc", "sha256": bundle.content_hash({"air-lift.jsfx": b"desc:x\n", "tests.json": b"[]"})}
+                    "licence": "MIT+arc", "sha256": bundle.content_hash({"air-lift.jsfx": b"desc:x\n", "tests.json": TESTS})}
         for name, data in dict(files, **{"plugin.json": json.dumps(manifest).encode(), "results.json": b"{}"}).items():
             (d / name).write_bytes(data)
         return d

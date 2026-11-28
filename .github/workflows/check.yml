@@ -49,8 +49,8 @@ jobs:
         env: { ARC_LINUX_URL: "${{ vars.ARC_LINUX_URL }}" }
         run: |
           if [ -z "$ARC_LINUX_URL" ]; then
-            echo "skipped: arc has no Linux release download yet; set the repository variable ARC_LINUX_URL when it does"
-            exit 0
+            echo "::error::arc tests not run: no arc Linux binary. arc has no Linux release download yet; set the repository variable ARC_LINUX_URL to one, then re-run this job."
+            exit 1
           fi
           curl -fsSL "$ARC_LINUX_URL" -o /tmp/arc && chmod +x /tmp/arc
           for dir in $(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- plugins | cut -d/ -f1-3 | sort -u); do
